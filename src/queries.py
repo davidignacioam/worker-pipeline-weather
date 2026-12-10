@@ -1,44 +1,45 @@
+"""Inspect recent weather observations from PostgreSQL."""
+import argparse
+from contextlib import closing
 
-# Project
 from config.database import get_db_connection
 
-
-def get_average_temperature_last_week():
-    conn = get_db_connection()
-    with conn.cursor() as cursor:
-        cursor.execute('''
-            SELECT AVG(temperature)
-            FROM weather_data
-            WHERE observation_timestamp >= NOW() - INTERVAL '7 days';
-        ''')
-        avg_temp = cursor.fetchone()[0]
-    conn.close()
-    return avg_temp
-
-
-def get_max_wind_speed_change():
-    conn = get_db_connection()
-    with conn.cursor() as cursor:
-        cursor.execute('''
-            WITH wind_diff AS (
-                SELECT observation_timestamp, wind_speed,
-                LAG(wind_speed) OVER (ORDER BY observation_timestamp) AS prev_wind_speed
-                FROM weather_data
-                WHERE observation_timestamp >= NOW() - INTERVAL '7 days'
-            )
-            SELECT MAX(ABS(wind_speed - prev_wind_speed)) AS max_wind_speed_change
-            FROM wind_diff
-            WHERE prev_wind_speed IS NOT NULL;
-        ''')
-        max_wind_change = cursor.fetchone()[0]
-    conn.close()
-    return max_wind_change
+RECENT = """
+    SELECT station_id, observation_timestamp, temperature, wind_speed, humidity
+    FROM weather_data
+    ORDER BY observation_timestamp DESC, station_id
+    LIMIT 10
+"""
+SUMMARY = """
+    WITH recent AS (
+        SELECT station_id, temperature, wind_speed,
+               LAG(wind_speed) OVER (
+                   PARTITION BY station_id ORDER BY observation_timestamp
+               ) AS prev_wind_speed
+        FROM weather_data
+        WHERE observation_timestamp >= (now() AT TIME ZONE 'UTC') - interval '7 days'
+    )
+    SELECT station_id, AVG(temperature), MAX(ABS(wind_speed - prev_wind_speed))
+    FROM recent
+    GROUP BY station_id
+    ORDER BY station_id
+"""
 
 
-# Get the average temperature
-average_temp = get_average_temperature_last_week()
-print(f"Average Temperature in the last week: {average_temp}")
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--summary", action="store_true", help="Show seven-day statistics per station")
+    args = parser.parse_args()
+    with closing(get_db_connection()) as conn, conn.cursor() as cursor:
+        if args.summary:
+            cursor.execute(SUMMARY)
+            print("station_id | avg_temperature_7d | max_wind_speed_change_7d")
+        else:
+            cursor.execute(RECENT)
+            print("station_id | timestamp (UTC) | temperature | wind_speed | humidity")
+        for row in cursor:
+            print(" | ".join("NULL" if value is None else str(value) for value in row))
 
-# Get the max wind speed change
-max_wind_speed_change = get_max_wind_speed_change()
-print(f"Maximum Wind Speed Change in the last week: {max_wind_speed_change}")
+
+if __name__ == "__main__":
+    main()
