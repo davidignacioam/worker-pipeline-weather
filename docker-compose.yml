@@ -1,23 +1,39 @@
-version: '3'
-services:
-  app:
-    build: .
-    environment:
-      POSTGRESQL_SERVER: server
-      POSTGRESQL_USER: user
-      POSTGRESQL_PASSWORD: password
-      POSTGRESQL_DATABASE: database
-      POSTGRESQL_PORT: port
-      API_BASE_URL: api_url
-    command: python main.py 
+x-worker: &worker
+  build: .
+  environment:
+    POSTGRESQL_SERVER: db
+    POSTGRESQL_USER: weather
+    POSTGRESQL_PASSWORD: local-demo-only
+    POSTGRESQL_DATABASE: weather
+    POSTGRESQL_PORT: "5432"
+    API_BASE_URL: https://api.weather.gov
+    NWS_USER_AGENT: ${NWS_USER_AGENT:-}
+    WEATHER_STATION_ID: ${WEATHER_STATION_ID:-KSEA}
+    WEATHER_TEST_DB: "1"
+  depends_on:
+    db:
+      condition: service_healthy
 
-  test:
-    build: .
+services:
+  db:
+    image: postgres:16
     environment:
-      POSTGRESQL_SERVER: server
-      POSTGRESQL_USER: user
-      POSTGRESQL_PASSWORD: password
-      POSTGRESQL_DATABASE: database
-      POSTGRESQL_PORT: port
-      API_BASE_URL: api_url
-    command: pytest tests/
+      POSTGRES_USER: weather
+      POSTGRES_PASSWORD: local-demo-only
+      POSTGRES_DB: weather
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "weather", "-d", "weather"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - weather-db:/var/lib/postgresql/data
+  app:
+    <<: *worker
+  test:
+    <<: *worker
+    profiles: ["test"]
+    command: ["python", "-m", "pytest", "-q", "-s"]
+
+volumes:
+  weather-db:

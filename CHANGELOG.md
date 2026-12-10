@@ -5,3 +5,9 @@
 ### ADDED
 
 - S
+
+## Reproducible demo
+
+- Start PostgreSQL and the worker together with Docker Compose.
+- Initialize the schema on first load; count inserted rows exactly.
+- Test the real CLI against paginated synthetic HTTP data and PostgreSQL, including a repeat run.
