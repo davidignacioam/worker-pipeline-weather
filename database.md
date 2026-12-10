@@ -1,13 +1,13 @@
-SERVICE=worker-observador-tendencias
+# Database configuration
 
-POSTGRESQL_SERVER=localhost
+Docker Compose creates an isolated PostgreSQL database automatically. It does not
+publish a host port. For a separate local database, set these variables in the
+shell before running the Python CLI:
 
-POSTGRESQL_USER=postgres
+- `POSTGRESQL_SERVER` (default: `127.0.0.1`)
+- `POSTGRESQL_PORT` (default: `5432`)
+- `POSTGRESQL_DATABASE` (default: `weather`)
+- `POSTGRESQL_USER` (default: `weather`)
+- `POSTGRESQL_PASSWORD` (no default outside Compose)
 
-POSTGRESQL_DATABASE=postgres
-
-POSTGRESQL_PASSWORD=password
-
-POSTGRESQL_PORT=5432
-
-API_BASE_URL=https://api.weather.gov
+Do not commit real passwords. The Compose password is only for the demo database.

@@ -1,100 +1,52 @@
 # Weather Data Pipeline
 
-## Project Overview
+Loads weather station observations from the US National Weather Service (NWS)
+into PostgreSQL. It follows observation pages returned by NWS, preserves missing
+measurements as SQL NULL, and stores timestamps in UTC. The key
+`(station_id, observation_timestamp)` makes reruns safe: already-stored
+observations are not duplicated or overwritten.
 
-This project is designed to build a weather data pipeline that extracts weather observations from the National Weather Service API, transforms the data, and loads it into a PostgreSQL database. The pipeline is designed to process data from the last 7 days on the first run and ensures only new records are inserted in subsequent runs. It also supports batch data insertion for improved performance and includes error handling.
+## Reproduce the demo from a clean checkout
 
-## Features
+Requirements: Docker with the Compose v2 plugin. The first run downloads images
+and dependencies. The tests themselves do not use the live weather API.
 
-- Extracts weather station data and observations from the [National Weather Service API](https://www.weather.gov/documentation/services-web-api).
-- Handles data transformations, rounding numeric values to two decimal places and handling missing values.
-- Loads weather data into a PostgreSQL database, ensuring no duplicate records.
-- Supports batch inserts for efficient data handling.
-- Includes error handling and logging for robust execution.
-- Designed to insert only new records on subsequent runs.
-
-## Requirements
-
-- Python 3.11+
-- PostgreSQL 12+
-- Docker (for running PostgreSQL in a container)
-
-* Servicio
-* SERVICE
-* Database
-  * POSTGRESQL_SERVER
-  * POSTGRESQL_USER
-  * POSTGRESQL_PASSWORD
-  * POSTGRESQL_DATABASE
-  * POSTGRESQL_PORT
-* Endpoints de Servicios
-  * API_BASE_URL
-
-## Environment Variables
-
-To run the pipeline, the following environment variables are required:
-
-**POSTGRESQL_SERVER**: The address of the PostgreSQL server.
-
-**POSTGRESQL_USER**: Username for the PostgreSQL database.
-
-**POSTGRESQL_PASSWORD**: Password for the PostgreSQL database.
-
-**POSTGRESQL_DATABASE**: The name of the database to connect to.
-
-**POSTGRESQL_PORT**: The port number for PostgreSQL (default is 5432).
-
-**API_BASE_URL**: The base URL of the National Weather Service API.
-
-## Execution
-
-## PostgreSQL Execution
-
-If you don’t have a PostgreSQL instance running, you can use Docker to spin up a containerized instance of PostgreSQL with the following command:
-
-```bash
-docker run --name postgres -p 5432:5432 -e POSTGRES_PASSWORD=password -d postgres
+```sh
+docker compose run --build --rm test
 ```
 
-### Docker
+The tests start the real Python CLI twice against a local HTTP fixture and a real
+PostgreSQL database. The fixture contains two distinct synthetic observations,
+one repeated with a different UTC offset, and one missing temperature. The test
+checks that the first run inserts 2 rows, the second inserts 0, and the final
+total remains 2. Each integration test uses a separate temporary schema.
 
-1. Build Image
-   docker build . -t worker-pipeline-weather
-2. Iniciar el contenedor:
-   docker run
-   -ePOSTGRESQL_SERVER=server
-   -ePOSTGRESQL_USER=user
-   -ePOSTGRESQL_PASSWORD=password
-   -ePOSTGRESQL_DATABASE=database
-   -ePOSTGRESQL_PORT=port
-   -eAPI_BASE_URL=api_url
-   worker-pipeline-weather
-3. Creatin main Table:
-   docker exec -it weather-pipeline-container python create_table.py
-4. Execute the Pipeline:
-   docker exec -it weather-pipeline-container python pipeline.py
-5. Query Data:
-   docker exec -it weather-pipeline-container python extract_to_dataframe.py
-6. Running Test:
-   docker-compose run test
+## Load live weather
 
-```bash
-docker build . -t worker-pipeline-weather
+For live use, set a descriptive User-Agent with your own contact information,
+as [requested by NWS](https://www.weather.gov/documentation/services-web-api):
 
-docker run
--ePOSTGRESQL_SERVER=server
--ePOSTGRESQL_USER=user
--ePOSTGRESQL_PASSWORD=password
--ePOSTGRESQL_DATABASE=database
--ePOSTGRESQL_PORT=port
--eAPI_BASE_URL=api_url
-worker-pipeline-weather
-
-docker exec -it weather-pipeline-container python create_table.py
-
-docker exec -it weather-pipeline-container python pipeline.py
-
-docker exec -it weather-pipeline-container python extract_to_dataframe.py
-
-docker-compose run test
+```sh
+export NWS_USER_AGENT='my-weather-demo (my-contact@example.com)'
+docker compose run --build --rm app
+docker compose run --rm app python src/queries.py
 ```
+
+To see seven-day statistics by station, run `docker compose run --rm app python src/queries.py --summary`.
+
+The default station is Seattle–Tacoma (`KSEA`). To pick another NWS station:
+
+```sh
+docker compose run --rm app python src/main.py --station KJFK
+```
+
+The first successful load initializes the schema. Live data availability and
+retention depend on the station and NWS; this is not a guaranteed seven-day
+backfill. No observations is a valid result. HTTP/API/database failures exit
+nonzero. Later runs print exact inserted and duplicate counts.
+
+PostgreSQL data persists in a Docker volume. To stop the demo without deleting its
+data, run `docker compose down`. See [database configuration](database.md) for a
+separate database. Without Docker, Python 3.11+ can run unit tests via
+`python -m pip install -r src/requirements.txt` and `python -m pytest -q -m "not integration"`.
+Use `WEATHER_TEST_DB=1` only against a disposable database to include integration tests.

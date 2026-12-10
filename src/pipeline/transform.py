@@ -1,77 +1,57 @@
-
-# Base
 import logging
-from datetime import datetime
+import math
+from datetime import datetime, timezone
 
-# Project
 from config.config import SERVICE
-
 
 logger = logging.getLogger(SERVICE)
 
 
-def transform_station_data(station_data: dict) -> dict:
-   """
-   Summary:
-      Transform station data to a format suitable for the database.
-   Args:
-      station_data (dict): The station data to transform.
-   Returns:
-      dict: The transformed station data.
-   """
-   try:
-      return {
-         'station_id': station_data['properties']['stationIdentifier'],
-         'station_name': station_data['properties']['name'],
-         'station_timezone': station_data['properties']['timeZone'],
-         'latitude': station_data['geometry']['coordinates'][1],
-         'longitude': station_data['geometry']['coordinates'][0]
-      }
-   except KeyError as e:
-      logger.error(f"Error transforming STATION data: {e}")
-      return {}
+def transform_station_data(station_data):
+    props = station_data["properties"]
+    lon, lat = station_data["geometry"]["coordinates"][:2]
+    station_id = props["stationIdentifier"]
+    if not isinstance(station_id, str) or not station_id.strip():
+        raise ValueError("The station payload has no valid station identifier")
+    return {
+        "station_id": station_id.strip().upper(),
+        "station_name": props.get("name"),
+        "station_timezone": props.get("timeZone"),
+        "latitude": lat,
+        "longitude": lon,
+    }
 
-def transform_observation(observation: list) -> dict:
-   """
-   Summary:
-      Transform observation data to a format suitable for the database.
-   Args:
-      observation (list): The observation data to transform.
-   Returns:
-      dict: The transformed observation data.
-   """
-   try:
-      properties = observation['properties']
-      temperature = properties['temperature']['value']
-      wind_speed = properties['windSpeed']['value']
-      humidity = properties['relativeHumidity']['value']
-      return {
-         'observation_timestamp': datetime.fromisoformat(properties['timestamp'].replace("Z", "")),
-         'temperature': round(temperature, 2) if temperature is not None else None,
-         'wind_speed': round(wind_speed, 2) if wind_speed is not None else None,
-         'humidity': round(humidity, 2) if humidity is not None else None
-      }
-   except KeyError as e:
-      logger.error(f"Error transforming OBSERVATION data: {e}")
-      return {}
-   
 
-def transform_data(station_data: dict, observations: list) -> tuple:
-   
-   # Validate the input data
-   if not station_data or not observations:
-      logger.error("No data to Insert")
-      return {}, []
-   
-   # Transform the data in Station and Observations
-   transformed_station_data = transform_station_data(station_data)
-   transformed_observations = [transform_observation(obs) for obs in observations]
-   if not transformed_station_data or not transformed_observations:
-      logger.error("No transformed data to insert")
-      return {}, []
-   
-   # Log the transformation results
-   logger.info(f"Total Transformed OBSERVATIONS: {len(transformed_observations)}")
-   logger.info(f"Total Transformed STATION data: {len(transformed_station_data)}")  
-   return transformed_station_data, transformed_observations
-   
+def _measurement(properties, key):
+    item = properties.get(key)
+    value = item.get("value") if isinstance(item, dict) else None
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+        return round(value, 2)
+    return None
+
+
+def transform_observation(observation):
+    props = observation["properties"]
+    timestamp = datetime.fromisoformat(props["timestamp"])
+    if timestamp.tzinfo is None:
+        raise ValueError("Observation timestamp has no time zone")
+    return {
+        # Preserve the existing TIMESTAMP column; all values represent UTC.
+        "observation_timestamp": timestamp.astimezone(timezone.utc).replace(tzinfo=None),
+        "temperature": _measurement(props, "temperature"),
+        "wind_speed": _measurement(props, "windSpeed"),
+        "humidity": _measurement(props, "relativeHumidity"),
+    }
+
+
+def transform_data(station_data, observations):
+    station = transform_station_data(station_data)
+    records = []
+    for observation in observations:
+        try:
+            records.append(transform_observation(observation))
+        except (KeyError, TypeError, AttributeError, ValueError, OverflowError) as exc:
+            logger.warning("Skipped observation with invalid timestamp or structure: %s", exc)
+    if observations and not records:
+        raise ValueError("No observations could be transformed")
+    return station, records
