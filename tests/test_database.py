@@ -1,15 +1,12 @@
+import pytest
 
-# External
-from psycopg2 import OperationalError
-
-# Project
-from config.database import get_db_connection
+from config.database import CREATE_TABLE_SQL
 
 
-def test_get_db_connection():
-    try:
-        conn = get_db_connection()
-        assert conn is not None
-        conn.close()
-    except OperationalError:
-        assert False, "Database connection failed"
+@pytest.mark.integration
+def test_schema_creation_is_repeatable(db_connection):
+    with db_connection, db_connection.cursor() as cursor:
+        cursor.execute(CREATE_TABLE_SQL)
+        cursor.execute(CREATE_TABLE_SQL)
+        cursor.execute("SELECT COUNT(*) FROM weather_data")
+        assert cursor.fetchone() == (0,)
