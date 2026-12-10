@@ -1,50 +1,22 @@
+from datetime import datetime
+
+import pytest
+
+from pipeline.transform import transform_observation
 
 
-def validate_observation(observation: dict) -> bool:
-    """
-    Summary:
-        Validates that the required fields in the observation data are not None 
-        and meet expected types/ranges.
-    Args:
-        observation (dict): Dictionary containing observation data.
-    Returns:
-        bool: True if the observation is valid, False otherwise.
-    """
-    
-    required_fields = [
-        'station_id', 
-        'observation_timestamp', 
-        'temperature', 
-        'wind_speed', 
-        'humidity'
-    ]
-    
-    for field in required_fields:
-        if observation.get(field) is None:
-            return False
-    return True
+def test_offset_normalizes_to_utc_and_missing_is_not_zero():
+    result = transform_observation({"properties": {
+        "timestamp": "2024-10-25T08:50:00-03:00",
+        "temperature": {"value": 0},
+        "windSpeed": None,
+    }})
+    assert result["observation_timestamp"] == datetime(2024, 10, 25, 11, 50)
+    assert result["temperature"] == 0
+    assert result["wind_speed"] is None
+    assert result["humidity"] is None
 
 
-def test_validate_observation():
-    """
-    Summary:
-        Tests the validate_observation function.
-    """
-    
-    valid_observation = {
-        'station_id': '12345',
-        'observation_timestamp': '2023-10-23T12:00:00Z',
-        'temperature': 20.5,
-        'wind_speed': 10.0,
-        'humidity': 75
-    }
-    invalid_observation = {
-        'station_id': '12345',
-        'observation_timestamp': None,
-        'temperature': None,
-        'wind_speed': 10.0,
-        'humidity': 75
-    }
-    
-    assert validate_observation(valid_observation) == True
-    assert validate_observation(invalid_observation) == False
+def test_timestamp_requires_timezone():
+    with pytest.raises(ValueError, match="time zone"):
+        transform_observation({"properties": {"timestamp": "2024-10-25T11:50:00"}})
