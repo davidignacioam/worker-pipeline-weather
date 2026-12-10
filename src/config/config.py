@@ -1,26 +1,16 @@
-
 import os
 
-#------------------------------------------------------------------
-# pip install python-dotenv
-from dotenv import load_dotenv
-mac_user = 'davidignacio'
-env_path = f"/Users/{mac_user}/Documents/Python/tres60/Proyecto-Aceite/Others/worker-pipeline-weather/database.md"
-load_dotenv(dotenv_path = env_path)
-#------------------------------------------------------------------
+SERVICE = "worker-pipeline-weather"
 
-# Environment variables
-SERVICE="worker-pipeline-weather"
+API_BASE_URL = os.getenv("API_BASE_URL", "https://api.weather.gov").rstrip("/")
+API_RETRIES = 3
+API_TIMEOUT = 10
+API_BACKOFF_FACTOR = 2
+NWS_USER_AGENT = os.getenv("NWS_USER_AGENT") or "worker-pipeline-weather/1.0"
+WEATHER_STATION_ID = os.getenv("WEATHER_STATION_ID", "KSEA")
 
-# API
-API_BASE_URL: str = os.getenv("API_BASE_URL")
-API_RETRIES: int = 3
-API_TIMEOUT: int = 10
-API_BACKOFF_FACTOR: int = 2
-
-# PostgreSQL
-POSTGRESQL_SERVER: str = os.getenv("POSTGRESQL_SERVER")
-POSTGRESQL_DATABASE: str = os.getenv("POSTGRESQL_DATABASE")
-POSTGRESQL_USER: str = os.getenv("POSTGRESQL_USER")
-POSTGRESQL_PASSWORD: str = os.getenv("POSTGRESQL_PASSWORD")
-POSTGRESQL_PORT: str = os.getenv("POSTGRESQL_PORT")
+POSTGRESQL_SERVER = os.getenv("POSTGRESQL_SERVER", "127.0.0.1")
+POSTGRESQL_DATABASE = os.getenv("POSTGRESQL_DATABASE", "weather")
+POSTGRESQL_USER = os.getenv("POSTGRESQL_USER", "weather")
+POSTGRESQL_PASSWORD = os.getenv("POSTGRESQL_PASSWORD")
+POSTGRESQL_PORT = os.getenv("POSTGRESQL_PORT", "5432")

@@ -31,7 +31,8 @@ INSERT_QUERY = '''
         humidity
     )
     VALUES %s
-    ON CONFLICT (station_id, observation_timestamp) DO NOTHING;
+    ON CONFLICT (station_id, observation_timestamp) DO NOTHING
+    RETURNING 1;
 '''
 
 CREATE_TABLE_SQL = '''
@@ -57,12 +58,13 @@ def get_db_connection():
     try:
         conn = psycopg2.connect(
             host = POSTGRESQL_SERVER,
+            connect_timeout=10,
             port = POSTGRESQL_PORT,
             database = POSTGRESQL_DATABASE,
             user = POSTGRESQL_USER,
             password = POSTGRESQL_PASSWORD
         )
-        logger.info(f"Database connection established")
+        logger.debug("Database connection established")
         return conn
     
     except psycopg2.DatabaseError as e:
